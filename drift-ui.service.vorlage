@@ -1,0 +1,23 @@
+[Unit]
+Description=Drift-Oberflaeche (OpenDrift Leeway, WIPRO HS26)
+After=network.target
+
+[Service]
+User=@BENUTZER@
+WorkingDirectory=@HIER@
+Environment=DRIFTUI_DATEN=@SAMMLER@/daten
+Environment=MPLBACKEND=Agg
+Environment=HDF5_USE_FILE_LOCKING=FALSE
+ExecStart=@HIER@/.venv/bin/python -m driftui --port 8090
+Restart=on-failure
+# Sicherheit: der ganze Sammler-Ordner ist fuer diesen Dienst schreibgeschuetzt.
+# Selbst ein Programmfehler kann dort nichts aendern oder loeschen.
+ReadOnlyPaths=@SAMMLER@
+NoNewPrivileges=yes
+PrivateTmp=yes
+# Hoechstens 2 CPU-Kerne und niedrige Prioritaet, damit Sammler und Statusseite fluessig bleiben
+CPUQuota=200%
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

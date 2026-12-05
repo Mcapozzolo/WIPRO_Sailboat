@@ -1,0 +1,28 @@
+# Drift-Oberflaeche (eigene Umgebung, unabhaengig vom Sammler)
+flask
+waitress
+numpy
+scipy
+xarray
+netCDF4
+pandas
+eccodes
+eccodeslib
+# Abhaengigkeiten von OpenDrift (OpenDrift selbst wird mit --no-deps aus GitHub installiert)
+matplotlib
+pyproj
+Cartopy
+shapely
+geojson
+coloredlogs
+roaring-landmask
+requests
+pykdtree
+psutil
+pynucos
+copernicusmarine
+cmocean
+nc-time-axis
+xhistogram
+geopandas
+utm

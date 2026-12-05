@@ -1,0 +1,14 @@
+# Python-Umgebung und Caches
+.venv/
+__pycache__/
+*.pyc
+# OpenDrift-Quellcode (wird von installieren.sh geholt)
+opendrift-src/
+# Laufzeitdaten der Oberfläche (nicht ins Repository)
+zustand/
+ergebnisse/
+tmp/
+auswertungen/
+# vom Installationsskript erzeugt
+drift-ui.service
+requirements-windows.txt.bak

@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drift-Simulation</title>
+<link rel="stylesheet" href="static/leaflet/leaflet.css">
+<script src="static/leaflet/leaflet.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --text:#14202b; --muted:#5d6b78; --line:#dde2e8; --accent:#0e5a73;
+  --see:#d8eaf2; --land:#efe8d8; --kueste:#8a8070; --gitter:#7a9aa8; --dunkel:#0e2a3b; --err:#b42318;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:380px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px 16px 40px}
+#kartenrahmen{position:relative;height:100%}
+#karte{position:absolute;inset:0;background:var(--see)}
+h1{font-size:17px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:12px;margin-bottom:12px}
+section{border-top:1px solid var(--line);padding:12px 0 6px}
+section h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:6px 0 3px}
+select,input[type=number],input[type=text]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--text)}
+.reihe{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.reihe3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.seg{display:flex;gap:4px}
+.seg button{flex:1;padding:7px 4px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font:inherit}
+.seg button.an{background:var(--accent);color:#fff;border-color:var(--accent)}
+.hinweis{font-size:11.5px;color:var(--muted);margin-top:2px}
+.schalter{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--text)}
+.schalter input[type=checkbox]{width:16px;height:16px;flex:none}
+button.los{width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+button.los:disabled{opacity:.5;cursor:default}
+#status{margin-top:8px;font-size:12.5px;min-height:18px}
+#status.fehler{color:var(--err)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500}
+.punkt{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.klein{font-size:11.5px;color:var(--muted)}
+.hinw li{margin-bottom:3px}
+#zeitleiste{display:flex;align-items:center;gap:8px;margin:6px 0}
+#zeitleiste input{flex:1}
+#zeitleiste button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
+#zeittext{font-variant-numeric:tabular-nums;font-size:12.5px;min-width:96px}
+.frueher{cursor:pointer;padding:5px 0;border-bottom:1px solid var(--line);font-size:12px}
+.frueher:hover{color:var(--accent)}
+a{color:var(--accent)}
+.knopf{display:inline-block;margin:6px 6px 0 0;padding:5px 10px;border:1px solid var(--accent);border-radius:6px;text-decoration:none;font-size:12.5px}
+.leaflet-container{font:inherit;background:var(--see)}
+/* Elemente auf der Karte */
+#titel{position:absolute;left:56px;top:10px;right:300px;z-index:500;font-size:14px;font-weight:600;color:var(--text);
+  background:rgba(255,255,255,.85);padding:5px 10px;border-radius:6px;pointer-events:none}
+#titel:empty{display:none}
+#lage{position:absolute;right:10px;top:10px;width:270px;z-index:500;background:#fff;border:1px solid #333;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+#lage .kopf{font-size:11px;text-align:center;padding:2px 0;border-bottom:1px solid #ccc}
+#lagekarte{height:165px;background:var(--see)}
+#legende{position:absolute;right:10px;bottom:24px;z-index:500;background:rgba(255,255,255,.92);border-radius:6px;padding:8px 12px;
+  font-size:12px;line-height:1.7;box-shadow:0 1px 4px rgba(0,0,0,.15);max-width:290px}
+#legende:empty{display:none}
+#legende b{display:block;font-weight:600;line-height:1.35;margin-bottom:3px}
+#legende svg{vertical-align:middle;margin-right:7px}
+.ort{font-size:11px;color:#333;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff}
+.gradtext{font-size:10.5px;color:#4b6470;white-space:nowrap;text-shadow:0 0 2px var(--see),0 0 2px var(--see)}
+.rand-text{font-size:10.5px;color:var(--dunkel);white-space:nowrap}
+@media (max-width:800px){#app{grid-template-columns:1fr;grid-template-rows:auto 70vh;height:auto}aside{order:2}#kartenrahmen{height:70vh}#lage{display:none}#titel{right:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>Drift-Simulation</h1>
+  <div class="sub">OpenDrift Leeway · Daten der Vergleichswoche 02.–08.11.2026 · <span id="indexinfo">Daten werden eingelesen …</span></div>
+
+  <section>
+    <h2>Gebiet</h2>
+    <div class="seg" id="gebiete"></div>
+  </section>
+
+  <section>
+    <h2>Start</h2>
+    <div class="reihe">
+      <div><label for="tag">Starttag</label><select id="tag"></select></div>
+      <div><label for="stunde">Startzeit (UTC)</label><select id="stunde"></select></div>
+    </div>
+    <label>Startpunkt <span class="klein">– auf die Karte klicken</span></label>
+    <div class="reihe">
+      <input type="text" id="lat" placeholder="Breite">
+      <input type="text" id="lon" placeholder="Länge">
+    </div>
+  </section>
+
+  <section>
+    <h2>Boote</h2>
+    <label for="objekt">Bootstyp (Leeway-Kategorie)</label>
+    <select id="objekt"></select>
+    <div class="reihe3">
+      <div><label for="boote">Anzahl</label><input type="number" id="boote" min="1" value="5"></div>
+      <div><label for="dauer">Dauer (h)</label><input type="number" id="dauer" min="1" value="48"></div>
+      <div><label for="radius">Streuung (m)</label><input type="number" id="radius" min="0" max="50000" value="0"></div>
+    </div>
+    <div class="hinweis">Jedes Boot erhält eigene zufällige Leeway-Koeffizienten (Streuung des Bootstyps). Streuung = Radius des Startkreises.</div>
+    <label class="schalter"><input type="checkbox" id="seed_fest" checked> Gleiche Zufallszahlen beibehalten, Seed
+      <input type="number" id="seed" min="0" max="999999999" value="1" style="width:110px;margin-left:4px"></label>
+    <div class="hinweis">Angehakt: gleiche Boote in jedem Lauf (bei gleichem Seed, Bootstyp und gleicher Anzahl) – so lassen sich verschiedene Datenquellen fair vergleichen. Nicht angehakt: jedes Mal neue Boote.</div>
+  </section>
+
+  <section>
+    <h2>Datenquellen</h2>
+    <label for="strom">Strömung</label><select id="strom"></select><div class="hinweis" id="h_strom"></div>
+    <label for="wind">Wind</label><select id="wind"></select><div class="hinweis" id="h_wind"></div>
+    <label for="stokes">Wellen (Stokes-Drift)</label><select id="stokes"></select><div class="hinweis" id="h_stokes"></div>
+    <div class="hinweis">Bei Leeway standardmässig aus: die Koeffizienten wurden im Feld gemessen und enthalten den Welleneinfluss grösstenteils schon.
+      „keine“ bei Strömung oder Wind setzt diese Grösse überall auf 0 – so lässt sich ihr Anteil an der Drift abschätzen.</div>
+    <button class="los" id="los" disabled>Simulation starten</button>
+    <div id="status"></div>
+  </section>
+
+  <section id="ergebnis" hidden>
+    <h2>Ergebnis</h2>
+    <div class="klein" id="erg_kopf"></div>
+    <div id="zeitleiste"><button id="play" title="Abspielen">▶</button><input type="range" id="zeit" min="0" value="0"><span id="zeittext"></span></div>
+    <table id="tab_boote"></table>
+    <p class="klein" id="erg_schwer"></p>
+    <ul class="klein hinw" id="erg_hinweise"></ul>
+    <div class="klein" id="erg_laeufe"></div>
+    <p><a class="knopf" id="erg_png" href="#" target="_blank">Karte als Bild (PNG)</a><a class="knopf" id="erg_json" href="#" target="_blank">Daten (JSON)</a></p>
+  </section>
+
+  <section>
+    <h2>Frühere Simulationen</h2>
+    <div id="frueher" class="klein">–</div>
+  </section>
+
+  <section class="klein">
+    <b>Vorhersage</b> (gestrichelt): Strömung, Wind und Wellen jeweils aus dem letzten Lauf, der zur Startzeit begonnen hatte.<br>
+    <b>„Wirklichkeit“</b> (durchgezogen): für jeden Zeitpunkt der neueste gesammelte Lauf, der ihn enthält (frische Läufe aneinandergehängt) – die beste Schätzung, die wir für den tatsächlichen Verlauf haben, aber keine Messung.<br>
+    Beide Rechnungen verwenden dieselben Zufallszahlen; Unterschiede kommen nur von den Daten.<br>
+    Kartendaten: Natural Earth.
+  </section>
+</aside>
+<div id="kartenrahmen">
+  <div id="karte"></div>
+  <div id="titel"></div>
+  <div id="lage"><div class="kopf">Lage (gestrichelt: Referenzgebiet)</div><div id="lagekarte"></div></div>
+  <div id="legende"></div>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const WT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+const CSS = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let META = null, GEBIET = null, ERG = null, abspielen = null;
+let rechteck = null, startMarke = null, ebene = null, positionen = null, landEbene = null, orteEbene = null, datenRand = null;
+const LANDCACHE = {};
+
+// ---------- Hauptkarte: Natural Earth (Land beige, Meer hellblau), optional OpenStreetMap ----------
+const karte = L.map("karte", {zoomSnap: 0.25}).setView([46, 5], 4);
+karte.attributionControl.setPrefix(false).addAttribution("Natural Earth");
+L.control.scale({imperial: false, position: "bottomleft"}).addTo(karte);
+const naturGruppe = L.layerGroup().addTo(karte);
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+L.control.layers({"Karte (Natural Earth)": naturGruppe, "OpenStreetMap": osm}, null, {position: "topleft"}).addTo(karte);
+karte.createPane("gitter"); karte.getPane("gitter").style.zIndex = 350;
+
+// Gradnetz mit Beschriftung am linken und unteren Rand
+const gitter = L.layerGroup().addTo(karte);
+function gitterZeichnen() {
+  gitter.clearLayers();
+  const b = karte.getBounds(), span = Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
+  const schritt = [0.1, 0.25, 0.5, 1, 2, 5, 10].find(s => span / s <= 9) || 10;
+  const nk = schritt < 1 ? (schritt < 0.25 ? 1 : 2) : 0;
+  const stil = {color: CSS("--gitter"), weight: 0.6, opacity: 0.8, interactive: false, pane: "gitter"};
+  const s0 = Math.floor(b.getSouth() / schritt) * schritt, w0 = Math.floor(b.getWest() / schritt) * schritt;
+  const lab = (t, ll, anker) => L.marker(ll, {interactive: false, pane: "gitter",
+    icon: L.divIcon({className: "gradtext", html: t, iconSize: null, iconAnchor: anker})}).addTo(gitter);
+  for (let y = s0; y <= b.getNorth(); y += schritt) {
+    L.polyline([[y, b.getWest() - 1], [y, b.getEast() + 1]], stil).addTo(gitter);
+    lab(`${Math.abs(y).toFixed(nk)}°${y >= 0 ? "N" : "S"}`, [y, b.getWest()], [-3, 7]);
+  }
+  for (let x = w0; x <= b.getEast(); x += schritt) {
+    L.polyline([[b.getSouth() - 1, x], [b.getNorth() + 1, x]], stil).addTo(gitter);
+    lab(`${Math.abs(x).toFixed(nk)}°${x >= 0 ? "E" : "W"}`, [b.getSouth(), x], [-3, 16]);
+  }
+}
+karte.on("moveend", () => { gitterZeichnen(); lageRahmen(); });
+
+// ---------- Lagekarte ----------
+const lage = L.map("lagekarte", {zoomSnap: 0.1, zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
+  doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false});
+let lageRef = null, lageAkt = null;
+fetch("api/laender").then(r => r.json()).then(g => L.geoJSON(g, {style: {color: CSS("--kueste"), weight: 0.4, fillColor: CSS("--land"), fillOpacity: 1}, interactive: false}).addTo(lage));
+function lageRahmen() {
+  if (!GEBIET) return;
+  if (lageAkt) lageAkt.remove();
+  lageAkt = L.rectangle(karte.getBounds(), {color: "#e8590c", weight: 1.2, fillColor: "#e8590c", fillOpacity: 0.35, interactive: false}).addTo(lage);
+}
+
+// ---------- Hilfen ----------
+function datumText(iso) { const d = new Date(iso + "T00:00:00Z"); return `${WT[d.getUTCDay()]} ${iso.slice(8,10)}.${iso.slice(5,7)}.`; }
+function zeitText(iso) { return `${iso.slice(8,10)}.${iso.slice(5,7)}. ${iso.slice(11,16)}`; }
+function farbe(i) { return META.farben[i % META.farben.length]; }
+function km(v) { return v == null ? "–" : v.toFixed(1).replace(".", ","); }
+function grad(lat, lon) { return `${Math.abs(lat).toFixed(2).replace(".", ",")}° ${lat >= 0 ? "N" : "S"} / ${Math.abs(lon).toFixed(2).replace(".", ",")}° ${lon >= 0 ? "O" : "W"}`; }
+function verfuegbar(q) {
+  const i = META.index.quellen[q], t = META.quellen[q] && META.quellen[q].typ;
+  if (!META.index.bereit || t === "null" || t === "aus_wind") return "";
+  if (META.quellen[q].analyse && i && i.laeufe) return `Analyse (keine Vorhersageläufe), Daten ${zeitText(i.von)} – ${zeitText(i.bis)} UTC`;
+  if (META.quellen[q].analyse) return "⚠ noch nicht geladen (Download-Skript werkzeuge/copernicus_wind_laden.py)";
+  if (!i || !i.laeufe) return "⚠ keine Dateien gefunden";
+  return `${i.laeufe} Läufe ${zeitText(i.erster_lauf)} – ${zeitText(i.letzter_lauf)} UTC, Daten bis ${zeitText(i.bis)}`;
+}
+// Markierungen als SVG (wie im Bild-Export)
+function svgMarke(art, f, gr) {
+  const s = gr || 14, h = s / 2;
+  const form = {
+    stern: `<polygon points="${[...Array(10)].map((_, k) => { const r = k % 2 ? h * .42 : h, a = Math.PI / 5 * k - Math.PI / 2; return `${h + r * Math.cos(a)},${h + r * Math.sin(a)}`; }).join(" ")}" fill="${f}"/>`,
+    x: `<path d="M3 3 L${s - 3} ${s - 3} M${s - 3} 3 L3 ${s - 3}" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M3 3 L${s - 3} ${s - 3} M${s - 3} 3 L3 ${s - 3}" stroke="${f}" stroke-width="3.5" stroke-linecap="round"/>`,
+    dreieck: `<polygon points="2,2 ${s - 1},${h} 2,${s - 2}" fill="${f}" stroke="#fff" stroke-width="1.2"/>`,
+    kreis: `<circle cx="${h}" cy="${h}" r="${h - 1.5}" fill="${f}" stroke="#fff" stroke-width="1.5"/>`,
+  }[art];
+  return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${form}</svg>`;
+}
+function marke(ll, art, f, gr, tip) {
+  const s = gr || 14;
+  const m = L.marker(ll, {icon: L.divIcon({className: "", html: svgMarke(art, f, s), iconSize: [s, s], iconAnchor: [s / 2, s / 2]}), keyboard: false});
+  if (tip) m.bindTooltip(tip); else m.options.interactive = false;
+  return m;
+}
+const ENDE = {stranded: "x", missing_data: "dreieck", outside: "dreieck"};
+
+// ---------- Aufbau ----------
+async function metaLaden() {
+  META = await (await fetch("api/meta")).json();
+  $("indexinfo").textContent = META.index.bereit ? `Daten: ${META.index.meldung}` : "Daten werden eingelesen …";
+  if (!META.index.bereit) setTimeout(metaLaden, 3000);
+  if (!$("gebiete").children.length) aufbauen();
+  hinweiseQuellen();
+  $("los").disabled = !META.index.bereit;
+}
+
+function aufbauen() {
+  for (const [k, g] of Object.entries(META.gebiete)) {
+    const b = document.createElement("button");
+    b.textContent = g.name; b.dataset.k = k;
+    b.onclick = () => gebietWaehlen(k, true);
+    $("gebiete").appendChild(b);
+  }
+  META.tage.forEach(t => $("tag").add(new Option(datumText(t), t)));
+  META.stunden.forEach(h => $("stunde").add(new Option(String(h).padStart(2, "0") + ":00", h)));
+  $("boote").max = META.max_boote; $("dauer").max = META.max_dauer_h;
+  const gruppen = {};
+  META.bootstypen.forEach(b => { const g = b.kurz.replace(/-\d+$/, ""); (gruppen[g] = gruppen[g] || []).push(b); });
+  for (const [g, liste] of Object.entries(gruppen)) {
+    const og = document.createElement("optgroup"); og.label = g;
+    liste.forEach(b => og.appendChild(new Option(`${b.nr} · ${b.kurz} – ${b.text.replace(/^>/, "")}`, b.nr)));
+    $("objekt").appendChild(og);
+  }
+  $("objekt").value = META.standard_objekt;
+  gebietWaehlen("MED", true);
+}
+
+function quellenFuellen(sel, liste) { sel.innerHTML = ""; liste.forEach(q => sel.add(new Option(META.quellen[q].name, q))); }
+function hinweiseQuellen() {
+  if (!GEBIET) return;
+  for (const art of ["strom", "wind", "stokes"]) $("h_" + art).textContent = verfuegbar($(art).value);
+}
+
+async function landLaden(k) {
+  if (!LANDCACHE[k]) LANDCACHE[k] = await (await fetch("api/land/" + k)).json();
+  if (GEBIET !== k) return;
+  if (landEbene) landEbene.remove();
+  landEbene = L.geoJSON(LANDCACHE[k], {style: {color: CSS("--kueste"), weight: 0.7, fillColor: CSS("--land"), fillOpacity: 1}, interactive: false}).addTo(naturGruppe);
+}
+
+function gebietWaehlen(k, zoom) {
+  GEBIET = k;
+  const g = META.gebiete[k];
+  [...$("gebiete").children].forEach(b => b.classList.toggle("an", b.dataset.k === k));
+  quellenFuellen($("strom"), g.strom); quellenFuellen($("wind"), g.wind); quellenFuellen($("stokes"), g.stokes);
+  landLaden(k);
+  if (orteEbene) orteEbene.remove();
+  orteEbene = L.layerGroup().addTo(karte);
+  (META.orte[k] || []).forEach(([n, lo, la]) => {
+    L.marker([la, lo], {interactive: false, icon: L.divIcon({className: "", html: '<div style="width:6px;height:6px;background:#555"></div>', iconSize: [6, 6], iconAnchor: [3, 3]})}).addTo(orteEbene);
+    L.marker([la, lo], {interactive: false, icon: L.divIcon({className: "ort", html: n, iconSize: null, iconAnchor: [-5, 15]})}).addTo(orteEbene);
+  });
+  const [w, o, s, n] = g.bbox;
+  if (rechteck) rechteck.remove();
+  rechteck = L.rectangle([[s, w], [n, o]], {color: CSS("--dunkel"), weight: 1, dashArray: "4 4", fill: false, interactive: false}).addTo(karte);
+  const [lw, lo, ls, ln] = META.lagekarte[k];
+  lage.invalidateSize(); lage.fitBounds([[ls, lw], [ln, lo]]);
+  if (lageRef) lageRef.remove();
+  lageRef = L.rectangle([[s, w], [n, o]], {color: CSS("--dunkel"), weight: 0.8, dashArray: "3 3", fill: false, interactive: false}).addTo(lage);
+  if (zoom) { if (ebene) { ebene.remove(); ebene = null; } $("titel").textContent = ""; $("legende").innerHTML = ""; karte.fitBounds([[s, w], [n, o]], {padding: [20, 20]}); }
+  startSetzen(g.start[1], g.start[0]);
+  hinweiseQuellen(); lageRahmen();
+}
+
+function startSetzen(lat, lon) {
+  $("lat").value = lat.toFixed(4); $("lon").value = lon.toFixed(4);
+  if (startMarke) startMarke.remove();
+  startMarke = marke([lat, lon], "stern", "#000", 22, "Start " + grad(lat, lon)).addTo(karte);
+  startMarke.setZIndexOffset(1000);
+}
+karte.on("click", e => {
+  const [w, o, s, n] = META.gebiete[GEBIET].bbox, {lat, lng} = e.latlng;
+  if (lng < w || lng > o || lat < s || lat > n) { status(`Der Startpunkt muss im Gebiet ${META.gebiete[GEBIET].name} liegen (gestrichelter Rahmen).`, true); return; }
+  status(""); startSetzen(lat, lng);
+});
+["lat", "lon"].forEach(id => $(id).addEventListener("change", () => {
+  const lat = parseFloat($("lat").value.replace(",", ".")), lon = parseFloat($("lon").value.replace(",", "."));
+  if (isFinite(lat) && isFinite(lon)) startSetzen(lat, lon);
+}));
+["strom", "wind", "stokes"].forEach(id => $(id).addEventListener("change", hinweiseQuellen));
+$("seed_fest").addEventListener("change", () => { $("seed").disabled = !$("seed_fest").checked; });
+function status(t, fehler) { $("status").textContent = t; $("status").className = fehler ? "fehler" : ""; }
+
+// ---------- Simulation ----------
+$("los").onclick = async () => {
+  const auftrag = {
+    gebiet: GEBIET, tag: $("tag").value, stunde: +$("stunde").value,
+    lat: parseFloat($("lat").value.replace(",", ".")), lon: parseFloat($("lon").value.replace(",", ".")),
+    objekt: +$("objekt").value, boote: +$("boote").value, dauer_h: +$("dauer").value, radius_m: +$("radius").value,
+    strom: $("strom").value, wind: $("wind").value, stokes: $("stokes").value,
+    seed_fest: $("seed_fest").checked, seed: $("seed").value === "" ? 1 : +$("seed").value,
+  };
+  $("los").disabled = true; status("Auftrag wird gesendet …");
+  try {
+    const r = await fetch("api/simulation", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(auftrag)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.fehler || r.statusText);
+    warten(j.id);
+  } catch (e) { status(e.message, true); $("los").disabled = false; }
+};
+
+async function warten(id) {
+  const t0 = Date.now();
+  while (true) {
+    const s = await (await fetch("api/auftrag/" + id)).json();
+    const sek = Math.round((Date.now() - t0) / 1000);
+    if (s.status === "fertig") { status(`Fertig nach ${sek} s.`); $("los").disabled = false; ergebnisLaden(id); frueherLaden(); return; }
+    if (s.status === "fehler") { status(s.fehler, true); $("los").disabled = false; return; }
+    status((s.meldungen.slice(-1)[0] || (s.status === "wartet" ? "wartet auf eine andere Simulation …" : "startet …")) + ` (${sek} s)`);
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+async function ergebnisLaden(id) { ERG = await (await fetch("api/ergebnis/" + id)).json(); zeichnen(); }
+
+function zeichnen() {
+  const e = ERG, a = e.auftrag, schritt12 = Math.round(12 * 3600 / 1800);
+  if (GEBIET !== a.gebiet) gebietWaehlen(a.gebiet, false);
+  startSetzen(a.lat, a.lon);
+  if (ebene) ebene.remove();
+  ebene = L.layerGroup().addTo(karte);
+  const grenzen = L.latLngBounds([[a.lat, a.lon]]);
+  const dg = e.datengebiet;
+  if (dg) {
+  L.rectangle([[dg[2], dg[0]], [dg[3], dg[1]]], {color: CSS("--dunkel"), weight: 1.3, dashArray: "7 5", fill: false, interactive: false}).addTo(ebene);
+  L.marker([dg[2], dg[1]], {interactive: false, icon: L.divIcon({className: "rand-text", html: "Rand der Strömungsdaten", iconSize: null, iconAnchor: [140, 16]})}).addTo(ebene);
+  }
+  for (const [m, strich, breite] of [["wirklichkeit", null, 2.6], ["vorhersage", "7 5", 2]]) {
+    const d = e[m], name = m === "vorhersage" ? "Vorhersage" : "Wirklichkeit";
+    d.lon.forEach((zeile, b) => {
+      const f = farbe(b);
+      const pts = zeile.map((x, i) => x == null ? null : [d.lat[b][i], x]).filter(p => p);
+      if (!pts.length) return;
+      pts.forEach(p => grenzen.extend(p));
+      L.polyline(pts, {color: f, weight: breite, opacity: 0.95, dashArray: strich}).bindTooltip(`${name}, Boot ${b + 1}`, {sticky: true}).addTo(ebene);
+      for (let i = schritt12; i < zeile.length; i += schritt12) {
+        if (zeile[i] != null) L.circleMarker([d.lat[b][i], zeile[i]], {radius: 2.5, stroke: false, fillColor: f, fillOpacity: 1}).bindTooltip(`${name}, Boot ${b + 1}: ${zeitText(d.zeit[i])} UTC (+${i / 2} h)`).addTo(ebene);
+      }
+      const st = d.boote[b];
+      marke(pts[pts.length - 1], ENDE[st.status] || "kreis", f, ENDE[st.status] ? 16 : 13,
+            `${name}, Boot ${b + 1}: ${st.status_de} (${zeitText(st.ende_zeit)} UTC)`).addTo(ebene);
+    });
+  }
+  positionen = L.layerGroup().addTo(ebene);
+  karte.fitBounds(grenzen.pad(0.2), {paddingTopLeft: [10, 50], paddingBottomRight: [300, 10]});
+
+  const dauer = (e.vorhersage.zeit.length - 1) / 2;
+  const objekt = e.objekt.split(" – ")[0].split(" ").slice(1).join(" ");
+  $("titel").textContent = `${a.boote} × ${objekt} – ${META.gebiete[a.gebiet].name}, OpenDrift Leeway, Start ${a.tag.slice(8,10)}.${a.tag.slice(5,7)}.${a.tag.slice(0,4)} ${String(a.stunde).padStart(2, "0")} UTC, ${dauer} h`;
+  const linie = (strich, w) => `<svg width="30" height="8"><line x1="1" y1="4" x2="29" y2="4" stroke="#333" stroke-width="${w}" ${strich ? `stroke-dasharray="${strich}"` : ""}/></svg>`;
+  $("legende").innerHTML = `<b>${a.boote} Boote = ${a.boote} Farben, gleicher Bootstyp:<br>${e.objekt.split(" – ").slice(1).join(" – ")}<br>${a.stokes_an ? "mit" : "ohne"} Stokes-Drift · Seed ${a.seed ?? 1}</b>` +
+    `${linie("6 4", 2)}Vorhersage (Lauf am Start)<br>${linie(null, 2.6)}„Wirklichkeit“ (frischeste Läufe)<br>` +
+    `<svg width="30" height="8"><circle cx="15" cy="4" r="2.5" fill="#333"/></svg>Position alle 12 h<br>` +
+    `<span style="display:inline-block;width:30px;margin-right:7px;text-align:center">${svgMarke("stern", "#000", 16)}</span>Start ${grad(a.lat, a.lon)}<br>` +
+    `<span style="display:inline-block;width:30px;margin-right:7px;text-align:center">${svgMarke("x", "#333", 14)}</span>an der Küste gestrandet<br>` +
+    `<span style="display:inline-block;width:30px;margin-right:7px;text-align:center">${svgMarke("dreieck", "#333", 13)}</span>verlässt das Datengebiet<br>` +
+    `<span style="display:inline-block;width:30px;margin-right:7px;text-align:center">${svgMarke("kreis", "#333", 12)}</span>treibt nach ${dauer} h noch<br>` +
+    `${linie("7 5", 1.3).replace("#333", CSS("--dunkel"))}Rand der Strömungsdaten`;
+
+  $("ergebnis").hidden = false;
+  $("erg_kopf").innerHTML = Object.entries(e.quellen).map(([k, v]) => `${{strom: "Strömung", wind: "Wind", stokes: "Stokes"}[k]}: ${v}`).join("<br>");
+  let h = "<tr><th>Boot</th><th>Weg V</th><th>Weg W</th><th>Abstand</th><th>Ende V / W</th></tr>";
+  for (let b = 0; b < a.boote; b++) {
+    h += `<tr><td><span class="punkt" style="background:${farbe(b)}"></span>${b + 1}</td><td>${km(e.weg_vorhersage_km[b])}</td><td>${km(e.weg_wirklichkeit_km[b])}</td><td>${km(e.abstand_ende_km[b])}</td>` +
+         `<td>${e.vorhersage.boote[b].status_de} / ${e.wirklichkeit.boote[b].status_de}</td></tr>`;
+  }
+  $("tab_boote").innerHTML = h + `<tr><td colspan="5" class="klein" style="text-align:left">Weg = Luftlinie Start–Ende (km); Abstand = Endpunkt Vorhersage zu Endpunkt Wirklichkeit (km)</td></tr>`;
+  const sp = e.abstand_schwerpunkt_km, schritte = [];
+  for (const std of [6, 12, 24, 48, 72, 96, 120, 168]) { const i = std * 2; if (i < sp.length && sp[i] != null) schritte.push(`${std} h: ${km(sp[i])} km`); }
+  $("erg_schwer").textContent = schritte.length ? "Abstand der Schwerpunkte (Mittel aller Boote) – " + schritte.join(" · ") : "";
+  $("erg_hinweise").innerHTML = e.hinweise.map(t => `<li>${t}</li>`).join("");
+  const lt = l => Object.entries(l).map(([k, v]) => `${{strom: "Strömung", wind: "Wind", stokes: "Stokes"}[k]}: ${v.length > 4 ? v[0] + " … " + v[v.length - 1] + " (" + v.length + " Läufe)" : v.join(", ")}`).join("<br>");
+  $("erg_laeufe").innerHTML = `<b>Läufe Vorhersage</b><br>${lt(e.vorhersage.laeufe)}<br><b>Läufe Wirklichkeit</b><br>${lt(e.wirklichkeit.laeufe)}`;
+  $("erg_json").href = "api/ergebnis/" + e.id;
+  $("erg_png").href = "api/bild/" + e.id + ".png";
+  const z = e.vorhersage.zeit;
+  $("zeit").max = z.length - 1; $("zeit").value = z.length - 1;
+  zeitZeigen();
+}
+
+function zeitZeigen() {
+  if (!ERG || !positionen) return;
+  const i = +$("zeit").value, e = ERG, n = e.vorhersage.zeit.length - 1;
+  $("zeittext").textContent = zeitText(e.vorhersage.zeit[Math.min(i, n)]) + " UTC";
+  positionen.clearLayers();
+  if (i >= n) return;   // am Ende zeigen die Endmarken die Lage
+  for (const m of ["vorhersage", "wirklichkeit"]) {
+    e[m].lon.forEach((zeile, b) => {
+      let k = Math.min(i, zeile.length - 1);
+      while (k > 0 && zeile[k] == null) k--;
+      if (zeile[k] == null) return;
+      L.circleMarker([e[m].lat[b][k], zeile[k]], {radius: 6, color: m === "vorhersage" ? "#fff" : "#111", weight: 2,
+        fillColor: farbe(b), fillOpacity: 1, interactive: false}).addTo(positionen);
+    });
+  }
+}
+$("zeit").addEventListener("input", zeitZeigen);
+$("play").onclick = () => {
+  if (abspielen) { clearInterval(abspielen); abspielen = null; $("play").textContent = "▶"; return; }
+  if (+$("zeit").value >= +$("zeit").max) $("zeit").value = 0;
+  $("play").textContent = "❚❚";
+  abspielen = setInterval(() => {
+    const s = $("zeit");
+    if (+s.value >= +s.max) { clearInterval(abspielen); abspielen = null; $("play").textContent = "▶"; zeitZeigen(); return; }
+    s.value = +s.value + 1; zeitZeigen();
+  }, 80);
+};
+
+async function frueherLaden() {
+  const liste = await (await fetch("api/ergebnisse")).json();
+  $("frueher").innerHTML = "";
+  if (!liste.length) { $("frueher").textContent = "–"; return; }
+  liste.forEach(x => {
+    const d = document.createElement("div"); d.className = "frueher";
+    d.textContent = `${x.gebiet} · ${x.start} · ${x.dauer_h} h · ${x.boote} × ${x.objekt.split(" – ")[0]}${x.stokes ? " · Stokes" : ""} · Seed ${x.seed}`;
+    d.title = Object.values(x.quellen).join(" / ");
+    d.onclick = () => ergebnisLaden(x.id);
+    $("frueher").appendChild(d);
+  });
+}
+
+metaLaden(); frueherLaden();
+</script>
+</body>
+</html>
